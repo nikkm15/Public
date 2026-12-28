@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help Near Here: Allegheny County</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+body{margin:0;font:17px/1.45 system-ui,sans-serif;background:#fff;color:#14232b}
+header,section{padding:12px}
+h1{font-size:1.4rem;margin:0 0 8px}
+button,a.b{font:inherit;display:inline-block;margin:0 6px 6px 0;padding:10px 14px;border:2px solid #14232b;border-radius:8px;background:#fff;color:#14232b;text-decoration:none}
+button[aria-pressed=true]{background:#14232b;color:#fff}
+#map{height:55vh}
+article{border-top:2px solid #ccd5d9;padding:12px 0}
+h2{font-size:1.1rem;margin:0}
+p{margin:4px 0 8px}
+</style>
+</head>
+<body>
+<header>
+<h1>Help near here</h1>
+<p>In danger or freezing? Call 911. For shelter and housing, call Allegheny Link.</p>
+<a class="b" href="tel:18667302368">Call Allegheny Link</a>
+<div id="cats"></div>
+<button id="draw" aria-pressed="false">Circle an area</button>
+<button id="clear">Show everywhere</button>
+</header>
+<div id="map"></div>
+<section id="list"></section>
+<section><a href="https://connect.alleghenycounty.us/shelter">County shelter page</a></section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const P=[
+{n:'Second Avenue Commons',a:'700 Second Avenue, Pittsburgh, PA 15219',t:'4127759001',c:['Sleep','Daytime'],i:'Daytime center 7am–7pm daily. Call about beds.',k:'Dec 2026 news report'},
+{n:'Winter shelter, Community Resource Mall',a:'2610 Maple Avenue, Pittsburgh, PA',c:['Sleep'],i:'Season runs to April 15, 2027. Free evening rides from Second Avenue Commons.',k:'Dec 2026 news report',until:'2027-04-16'},
+{n:'Jubilee Kitchen',a:'2005 Wyandotte Street, Pittsburgh, PA 15219',t:'4122615417',c:['Food','Shower','Daytime'],i:'Hot meal and showers. Listed 8am–1pm daily. Call first.',k:'older PA 211 listing'},
+{n:'Veterans Place (veterans)',a:'945 Washington Boulevard, Pittsburgh, PA 15206',c:['Food','Shower'],i:'Veterans only. Lunches, showers, laundry, mail.',k:'older PA 211 listing'}
+].filter(p=>!p.until||new Date()<new Date(p.until));
+const map=L.map('map').setView([40.44,-79.99],12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+let cat='All',area=null,line=null,drawing=false,pts=[];
+const pins=L.layerGroup().addTo(map),$=id=>document.getElementById(id);
+function inside(p,poly){let r=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a.lat>p[0])!==(b.lat>p[0])&&p[1]<(b.lng-a.lng)*(p[0]-a.lat)/(b.lat-a.lat)+a.lng)r=!r}return r}
+function render(){pins.clearLayers();$('list').textContent='';
+const show=P.filter(p=>(cat==='All'||p.c.includes(cat))&&(!area||(p.ll&&inside(p.ll,area))));
+if(!show.length)$('list').textContent='Nothing listed here yet. Try a bigger area or call Allegheny Link.';
+show.forEach(p=>{if(p.ll)L.marker(p.ll).bindPopup(p.n).addTo(pins);
+const e=document.createElement('article');
+e.innerHTML=`<h2>${p.n}</h2><p>${p.a}<br>${p.i}<br><small>Source: ${p.k}. Not confirmed by phone.</small></p>${p.t?`<a class="b" href="tel:${p.t}">Call</a>`:''}<a class="b" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(p.a)}">Directions</a>`;
+$('list').append(e)})}
+['All','Sleep','Food','Shower','Daytime'].forEach(c=>{const b=document.createElement('button');b.textContent=c;b.setAttribute('aria-pressed',c===cat);b.onclick=()=>{cat=c;[...$('cats').children].forEach(x=>x.setAttribute('aria-pressed',x===b));render()};$('cats').append(b)});
+const box=map.getContainer();
+function mode(on){drawing=false;$('draw').setAttribute('aria-pressed',on);box.style.touchAction=on?'none':'';['dragging','touchZoom','doubleClickZoom'].forEach(h=>map[h][on?'disable':'enable']())}
+const armed=()=>$('draw').getAttribute('aria-pressed')==='true';
+function reset(){area=null;if(line)line.remove();line=null}
+$('draw').onclick=()=>{const on=!armed();reset();mode(on);render()};
+$('clear').onclick=()=>{reset();mode(false);render()};
+box.addEventListener('pointerdown',e=>{if(!armed())return;reset();drawing=true;box.setPointerCapture(e.pointerId);pts=[map.mouseEventToLatLng(e)];line=L.polygon(pts).addTo(map)});
+box.addEventListener('pointermove',e=>{if(drawing){pts.push(map.mouseEventToLatLng(e));line.setLatLngs(pts)}});
+box.addEventListener('pointerup',()=>{if(!drawing)return;area=pts.length>2?pts:null;mode(false);render()});
+async function locate(){for(const p of P){const key='geo:'+p.a;
+try{p.ll=JSON.parse(localStorage.getItem(key))}catch(e){}
+if(!p.ll){try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(p.a.replace(/ \d{5}$/,'')));const d=await r.json();if(d[0]){p.ll=[+d[0].lat,+d[0].lon];localStorage.setItem(key,JSON.stringify(p.ll))}}catch(e){}
+await new Promise(s=>setTimeout(s,1100))}
+render()}}
+render();locate();
+</script>
+</body>
+</html>
